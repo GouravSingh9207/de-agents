@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────
+# DE Agent — Project Configuration Template
+# Drop this file into ~/de-projects/queue/ or run:
+#   python -m de_agents.run start --file project_template.yaml
+# ─────────────────────────────────────────────────────────
+
+project:
+  name: customer_360
+  description: "Unified customer view combining CRM, orders, and clickstream data into a single mart for the marketing team"
+  team: marketing-data
+  owner: engineer@company.com
+  domain: marketing
+
+sources:
+  - name: crm_postgres
+    type: postgres
+    description: "Salesforce CRM mirrored to Postgres via Heroku Connect"
+    tables:
+      - customers
+      - contacts
+      - accounts
+      - opportunities
+
+  - name: orders_postgres
+    type: postgres
+    description: "Order management system"
+    tables:
+      - orders
+      - order_items
+      - products
+      - returns
+
+  - name: clickstream_s3
+    type: s3
+    description: "Web analytics events from Segment"
+    path: s3://company-events/clickstream/
+    format: parquet
+
+  - name: support_api
+    type: api
+    description: "Zendesk support tickets REST API"
+    endpoint: https://company.zendesk.com/api/v2/tickets
+
+target:
+  warehouse: snowflake
+  database: ANALYTICS
+  schemas:
+    - staging
+    - intermediate
+    - marts
+
+stack: airflow_dbt_snowflake_atlan
+
+schedule:
+  ingestion: "0 2 * * *"       # 2am UTC daily
+  transformation: "0 4 * * *"  # 4am UTC daily
+  sla_hours: 6                 # Data must be fresh by 8am UTC
+
+compliance:
+  standards:
+    - gdpr
+    - ccpa
+  data_domains:
+    - pii
+  retention_days: 730           # 2 years
+
+github:
+  org: my-company
+  repo: customer_360_pipeline
+  base_branch: main
+
+overrides:
+  snowflake_warehouse_size: MEDIUM
+  dbt_materialization: incremental

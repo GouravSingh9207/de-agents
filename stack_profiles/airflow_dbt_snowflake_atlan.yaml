@@ -1,0 +1,123 @@
+# Stack Profile: Airflow + dbt + Snowflake + Atlan
+# This is the primary stack profile for your current projects.
+# Agents load this profile to know which tools, templates, and conventions to use.
+
+name: airflow_dbt_snowflake_atlan
+display_name: "Apache Airflow + dbt Core + Snowflake + Atlan"
+description: "Enterprise data stack with Airflow orchestration, dbt transformations, Snowflake warehouse, and Atlan data catalog"
+
+# Core tools per layer
+orchestrator: airflow        # Apache Airflow 2.x
+transformer: dbt             # dbt Core 1.7+
+warehouse: snowflake         # Snowflake Enterprise
+catalog: atlan               # Atlan data catalog
+
+# Infrastructure
+iac: terraform               # Terraform for Snowflake + secrets provisioning
+secrets: aws_secrets_manager # Where credentials live
+
+# Ingestion methods (in priority order)
+ingestion:
+  - fivetran                 # Preferred for SaaS sources
+  - custom_python_operator   # For databases and APIs
+  - s3_operator              # For S3/GCS file sources
+  - kafka_consumer           # For streaming sources
+
+# Quality tools
+quality:
+  - dbt_tests                # Built-in dbt tests (not_null, unique, relationships)
+  - dbt_expectations         # dbt-expectations package for statistical tests
+  - great_expectations       # GE for critical dataset checkpoints
+  - snowflake_monitors       # Native Snowflake resource monitors
+
+# Monitoring
+monitoring:
+  - airflow_alerts           # Airflow SLA callbacks + failure callbacks
+  - snowflake_query_monitor  # Query history + cost monitoring
+  - slack_alerts             # Slack notification channel
+
+# Conventions and naming patterns
+patterns:
+  # dbt model naming
+  staging_prefix: "stg_"              # stg_postgres_customers
+  intermediate_prefix: "int_"         # int_customers_enriched
+  fact_prefix: "fct_"                 # fct_orders
+  dimension_prefix: "dim_"            # dim_customers
+  report_prefix: "rpt_"              # rpt_revenue_daily
+
+  # Airflow DAG naming
+  dag_name_pattern: "{project}_{layer}_{schedule}"  # customer360_ingestion_daily
+  task_name_pattern: "{source}_{action}"            # postgres_extract, dbt_run_staging
+
+  # Snowflake naming
+  database_pattern: "{project_upper}_{env}"         # CUSTOMER360_PROD
+  schema_pattern: "{layer}"                         # STAGING, INTERMEDIATE, MARTS
+  raw_schema: "RAW"
+  warehouse_prefix: "WH_"                           # WH_TRANSFORM, WH_REPORT
+
+  # Terraform naming
+  resource_prefix: "{project}"                      # customer360_snowflake_db
+
+  # Atlan naming
+  asset_qualified_name: "snowflake://{account}/{database}/{schema}/{table}"
+
+# dbt specific settings
+dbt:
+  version: "1.7"
+  packages:
+    - "dbt-labs/dbt_utils@1.2.0"
+    - "calogica/dbt_expectations@0.10.0"
+    - "dbt-labs/audit_helper@0.9.0"
+  default_materializations:
+    staging: view
+    intermediate: ephemeral
+    marts_facts: incremental
+    marts_dimensions: table
+  incremental_strategy: merge    # merge | delete+insert | append
+  unique_key_pattern: "{table}_sk"  # surrogate key name
+  partition_column: "_loaded_date"  # partition key for incremental
+
+# Snowflake specific settings
+snowflake:
+  default_warehouse_sizes:
+    ingestion: SMALL
+    transformation: MEDIUM
+    reporting: SMALL
+    admin: XSMALL
+  auto_suspend_seconds: 60
+  auto_resume: true
+  enable_query_acceleration: true
+  data_retention_days: 90       # Time travel default
+  fail_safe_days: 7
+
+# Airflow specific settings
+airflow:
+  version: "2.8"
+  executor: LocalExecutor       # LocalExecutor | CeleryExecutor | KubernetesExecutor
+  default_retries: 3
+  retry_delay_minutes: 5
+  sla_miss_action: slack_and_email
+  dag_timeout_hours: 6
+
+# Atlan specific settings
+atlan:
+  api_version: "v1"
+  asset_type: Table             # Default asset type for data tables
+  lineage_strategy: column_level # table_level | column_level
+  auto_certify_after_days: 7    # Auto-certify assets after N days without issues
+  default_domain: "Data Engineering"
+
+# Compliance templates
+compliance:
+  pii_masking_function: "SHA2({{column}}, 256)"
+  pii_tokenization: "TOKENIZE({{column}}, 'key_name')"
+  phi_suppression: "NULL"
+  retention_cleanup_schedule: "0 0 * * 0"   # Weekly Sunday midnight
+
+# GitHub Actions templates
+github_actions:
+  python_version: "3.11"
+  dbt_version: "1.7.0"
+  test_on_pr: true
+  deploy_on_merge: true
+  compliance_scan_on_push: true
